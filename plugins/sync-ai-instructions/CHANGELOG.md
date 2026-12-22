@@ -5,6 +5,31 @@ All notable changes to `sync-ai-instructions` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] — 2026-12-22
+
+### Added
+
+- **Path-scoped rules fan-out (Step 4b).** Sections that only matter for some files are
+  authored once in `ai-instructions` under `.ai/rules/base/` and `.ai/rules/<stack>/`, and
+  sync now installs them per agent:
+  - `.claude/rules/<name>.md` with `paths:` frontmatter — Claude Code loads a rule only
+    when it works with a matching file.
+  - `.github/instructions/<name>.instructions.md` with `applyTo:` — the Copilot equivalent.
+  - `opencode.json` — the entry `.claude/rules/*.md` is merged into `instructions`
+    (the file is created when absent; other keys and entries are never reordered or
+    dropped). opencode has no path scoping, so it loads the rules always — no token win,
+    but no silent loss either.
+  - `SKILL.md` — OpenClaw has no rules mechanism, so every installed rule body is appended
+    under `## Path-scoped rules`, regenerated whole on each run.
+
+  Only `base/` plus the chosen stack's folder is installed; a 404 on either folder means
+  "no rules there", not an error. Generated files carry a marker comment and are cleaned up
+  when their rule disappears upstream — files without the marker are the repo's own and are
+  never touched. A `jq`-unparseable (JSONC) `opencode.json` stops the run instead of being
+  overwritten.
+
+  Design: [path-scoped rules](https://github.com/freaxnx01/agent-workflow/blob/main/docs/superpowers/specs/2026-10-23-path-scoped-rules-design.md).
+
 ## [0.3.0] — 2026-06-21
 
 ### Added
