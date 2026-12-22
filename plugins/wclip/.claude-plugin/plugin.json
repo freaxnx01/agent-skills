@@ -1,0 +1,8 @@
+{
+  "name": "wclip",
+  "version": "0.1.0",
+  "description": "Copy text, Outlook-ready HTML or a self-extracting PowerShell one-liner to the Windows 11 clipboard from a remote Linux shell, via freaxnx01/tool-wclip.",
+  "author": {
+    "name": "freaxnx01"
+  }
+}
