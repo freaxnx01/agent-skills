@@ -20,6 +20,11 @@
       "name": "release-notes",
       "description": "Generate user-friendly RELEASENOTES.md entries for missing versions from git tags, grouped by theme (New Features / Improvements / Bug Fixes). The end-user companion to CHANGELOG.md; append-only, never modifies existing entries.",
       "source": "./plugins/release-notes"
+    },
+    {
+      "name": "wclip",
+      "description": "Copy text, Outlook-ready HTML or a self-extracting PowerShell one-liner (gzip + base64, for RDP-only Windows hosts) to the Windows 11 clipboard from a remote Linux shell, via freaxnx01/tool-wclip.",
+      "source": "./plugins/wclip"
     }
   ]
 }
