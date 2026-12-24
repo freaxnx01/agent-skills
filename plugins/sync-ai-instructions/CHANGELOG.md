@@ -25,8 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Only `base/` plus the chosen stack's folder is installed; a 404 on either folder means
   "no rules there", not an error. Generated files carry a marker comment and are cleaned up
   when their rule disappears upstream — files without the marker are the repo's own and are
-  never touched. A `jq`-unparseable (JSONC) `opencode.json` stops the run instead of being
-  overwritten.
+  never touched, not even when one shares a generated rule's name: that rule is skipped
+  and reported. The marker only counts as the first line after the frontmatter. A
+  `jq`-unparseable (JSONC) `opencode.json`, or a repo with only `opencode.jsonc`, stops
+  the run instead of being overwritten or duplicated.
 
   Design: [path-scoped rules](https://github.com/freaxnx01/agent-workflow/blob/main/docs/superpowers/specs/2026-10-23-path-scoped-rules-design.md).
 

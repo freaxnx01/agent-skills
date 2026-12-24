@@ -252,15 +252,29 @@ applyTo: "**/*.sh"
 ## Bash Conventions
 ```
 
-If a generated file already exists with different content, **show the diff before
-overwriting** — the same rule this skill applies to `CLAUDE.md`.
+Before writing a target path, check what is already there:
+
+- **Nothing there** → write it.
+- **A generated file** (marker present, see below) with different content → **show the
+  diff before overwriting**, the same rule this skill applies to `CLAUDE.md`.
+- **A file without the marker** → it is the repo's own hand-written rule that happens
+  to share the name. **Never overwrite it**, not even in bulk mode: skip that rule, list
+  it in the report as `skipped (hand-written file at <path>)`, and ask the user whether
+  to rename their file or leave the upstream rule out.
+
+"Marker present" means the marker comment is the **first line after the frontmatter**,
+not anywhere in the file. A hand-written rule that quotes the marker, e.g. in a code
+block documenting this convention, does not count as generated.
 
 #### `opencode.json`
 
 opencode does not read `.claude/rules/`, so it needs the glob in its `instructions`
 array. Ensure the file contains the literal entry `.claude/rules/*.md`:
 
-- **Absent** → create it (`instructions` expanded, matching `jq`'s own output so a later
+- **Only `opencode.jsonc` exists** → don't create a second config next to it. Stop,
+  report it, and tell the user to add `".claude/rules/*.md"` to `instructions` in
+  their `opencode.jsonc` by hand.
+- **Absent** (neither file) → create it (`instructions` expanded, matching `jq`'s own output so a later
   append produces a minimal diff):
 
   ```json
@@ -329,7 +343,8 @@ Delete generated files whose rule is no longer in the installed set — a rule r
 upstream, or one that moved out of `base/` or the chosen stack's folder. Walk
 `.claude/rules/*.md` and `.github/instructions/*.instructions.md`; for each file:
 
-- Marker present **and** its rule name not in the installed set → delete it.
+- Marker present (first line after the frontmatter, as defined above) **and** its
+  rule name not in the installed set → delete it.
 - **Marker absent → never touch it.** That is the repo's own hand-written rule
   (`.claude/rules/local.md` and the like), and it survives every run untouched.
 
