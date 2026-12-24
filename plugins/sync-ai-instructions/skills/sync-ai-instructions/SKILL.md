@@ -1,6 +1,6 @@
 ---
 name: sync-ai-instructions
-description: Assemble (or refresh) AI agent instruction files for the current project by pulling base + a chosen stack overlay from github.com/freaxnx01/ai-instructions. Idempotent — safe to run on a fresh project (first-time init) or on a project that already has the files (updates them). Writes CLAUDE.md, .github/copilot-instructions.md, SKILL.md, .ai/base-instructions.md, one file under .ai/stacks/, plus shared files under .ai/skills/ and .claude/commands/. Use when the user wants to bootstrap or refresh AI agent instructions in a project — triggers include "init AI instructions", "set up CLAUDE.md", "bootstrap copilot instructions", "sync ai-instructions", or running /sync-ai-instructions. Run from the target project's working directory, never from the ai-instructions source repo.
+description: Assemble (or refresh) AI agent instruction files for the current project by pulling base + a chosen stack overlay from github.com/freaxnx01/ai-instructions. Idempotent — safe to run on a fresh project (first-time init) or on a project that already has the files (updates them). Writes CLAUDE.md, .github/copilot-instructions.md, SKILL.md, .ai/base-instructions.md, one file under .ai/stacks/, plus shared files under .ai/skills/ and .claude/commands/, and installs path-scoped rules as .claude/rules/, .github/instructions/ and an opencode.json instructions entry. Use when the user wants to bootstrap or refresh AI agent instructions in a project — triggers include "init AI instructions", "set up CLAUDE.md", "bootstrap copilot instructions", "sync ai-instructions", or running /sync-ai-instructions. Run from the target project's working directory, never from the ai-instructions source repo.
 ---
 
 # Sync AI Instructions — Assemble (or refresh) AI agent files for this project
@@ -24,9 +24,29 @@ The source repository is `github.com/freaxnx01/ai-instructions`. Its shape:
   base-instructions.md                    ← stack-agnostic
   stacks/
     <stack>.md                             ← one file per supported stack
+  rules/
+    base/<name>.md                         ← path-scoped rules, every stack
+    <stack>/<name>.md                      ← path-scoped rules, that stack only
   skills/
     commit.md · push.md
 ```
+
+A **rule** is a section that only matters for some files. It carries `name` (equal
+to the filename stem) and a non-empty `globs` list in its frontmatter, and its body
+is plain Markdown starting at a `##` heading:
+
+```markdown
+---
+name: bash-conventions
+globs: ["**/*.sh"]
+---
+
+## Bash Conventions
+…
+```
+
+Not every stack has a rules folder, and an upstream without `.ai/rules/` at all is
+valid — see Step 4b.
 
 > The four-phase UI workflow (`/ui:brainstorm` → `/ui:flow` → `/ui:build` →
 > `/ui:review`) is **no longer synced from here**. It ships from the global
@@ -69,6 +89,30 @@ For the chosen stack `<name>`, fetch these raw files from `main`:
 
 Use `curl -sSfL -o <path> <url>` or WebFetch.
 
+Then list the **path-scoped rules** to install — the `base/` folder plus the chosen
+stack's folder, and nothing else:
+
+```bash
+gh api repos/freaxnx01/ai-instructions/contents/.ai/rules/base \
+  --jq '.[] | select(.type == "file" and (.name | endswith(".md"))) | .name'
+gh api repos/freaxnx01/ai-instructions/contents/.ai/rules/<name> \
+  --jq '.[] | select(.type == "file" and (.name | endswith(".md"))) | .name'
+```
+
+A **404 on either folder means "no rules there"**, not an error — most stacks have no
+rules folder, and an upstream with no `.ai/rules/` at all 404s on both. Carry on with
+whatever the other folder returned (possibly nothing, in which case Step 4b installs
+nothing and only does its stale cleanup). Any other failure (network, 403, 5xx) still
+stops the run, per the Rules section.
+
+Fetch each listed rule as raw:
+
+- `https://raw.githubusercontent.com/freaxnx01/ai-instructions/main/.ai/rules/base/<name>.md`
+- `https://raw.githubusercontent.com/freaxnx01/ai-instructions/main/.ai/rules/<stack>/<name>.md`
+
+Remember which folder (`base` or `<stack>`) each rule came from — the generated marker
+records it.
+
 The `ui-*` skills are **not** fetched: the four UI-phase commands
 (`/ui:brainstorm`, `/ui:flow`, `/ui:build`, `/ui:review`) now ship from the
 global operator console (`agent-workflow`) into `~/.claude/commands/ui/` and
@@ -90,10 +134,18 @@ Create these files in the current working directory (the target project):
 .claude/
   commands/
     commit.md push.md
+  rules/
+    <name>.md                              ← one per installed rule (see Step 4b)
+
+.github/
+  instructions/
+    <name>.instructions.md                 ← one per installed rule (see Step 4b)
+
+opencode.json                             ← gains a ".claude/rules/*.md" instructions entry
 
 CLAUDE.md                                 ← assembled: base + stacks/<stack>.md (see Step 4)
 .github/copilot-instructions.md           ← same assembled content, tool-specific framing
-SKILL.md                                  ← same assembled content, OpenClaw framing
+SKILL.md                                  ← same assembled content + rules appendix, OpenClaw framing
 ```
 
 The target project gets exactly **one stack** under `.ai/stacks/`. That is the whole point — no other stacks land on disk, so they never enter any agent's context.
@@ -139,6 +191,166 @@ Headers:
   This skill configures OpenClaw for this project.
   ```
 
+`SKILL.md` gets one more section appended in Step 4b.
+
+### Step 4b — Install path-scoped rules
+
+A rule's body only matters for some files, so instead of landing in the always-loaded
+`CLAUDE.md` it is installed per agent in whatever path-scoped mechanism that agent has:
+
+| Agent | Mechanism | Scoped? |
+|---|---|---|
+| Claude Code | `.claude/rules/<name>.md`, `paths:` frontmatter | yes |
+| GitHub Copilot | `.github/instructions/<name>.instructions.md`, `applyTo:` | yes |
+| opencode | `opencode.json` → `instructions` entry `.claude/rules/*.md` | no — always loaded |
+| OpenClaw | `SKILL.md` appendix | no — always loaded |
+
+opencode and OpenClaw get the content unscoped. That buys them no tokens, but it means
+moving a section into a rule never silently **removes** it from those agents.
+
+The **installed set** is the rules fetched in Step 2 — `base/*` plus the chosen stack's
+folder, nothing else. If the set is empty, skip to the stale cleanup below.
+
+#### Per rule: two generated files
+
+Read `name` and `globs` from the rule's frontmatter, then write both outputs with the
+body verbatim. The first line after the frontmatter is always the generated marker:
+
+```text
+<!-- generated by sync-ai-instructions from ai-instructions/.ai/rules/<folder>/<name>.md — do not edit, re-run /sync-ai-instructions -->
+```
+
+`<folder>` is `base` or the stack name — whichever folder the rule was fetched from.
+
+1. **`.claude/rules/<name>.md`** — `paths:` as a YAML list of the source `globs`.
+2. **`.github/instructions/<name>.instructions.md`** — `applyTo:` as the globs joined by
+   `,` with **no spaces** (e.g. `globs: [".github/workflows/**", ".github/actions/**"]`
+   → `applyTo: ".github/workflows/**,.github/actions/**"`).
+
+Worked example — `ci/bash-conventions.md` with `globs: ["**/*.sh"]`.
+
+`.claude/rules/bash-conventions.md`:
+
+```markdown
+---
+paths:
+  - "**/*.sh"
+---
+<!-- generated by sync-ai-instructions from ai-instructions/.ai/rules/ci/bash-conventions.md — do not edit, re-run /sync-ai-instructions -->
+
+## Bash Conventions
+```
+
+`.github/instructions/bash-conventions.instructions.md`:
+
+```markdown
+---
+applyTo: "**/*.sh"
+---
+<!-- generated by sync-ai-instructions from ai-instructions/.ai/rules/ci/bash-conventions.md — do not edit, re-run /sync-ai-instructions -->
+
+## Bash Conventions
+```
+
+Before writing a target path, check what is already there:
+
+- **Nothing there** → write it.
+- **A generated file** (marker present, see below) with different content → **show the
+  diff before overwriting**, the same rule this skill applies to `CLAUDE.md`.
+- **A file without the marker** → it is the repo's own hand-written rule that happens
+  to share the name. **Never overwrite it**, not even in bulk mode: skip that rule, list
+  it in the report as `skipped (hand-written file at <path>)`, and ask the user whether
+  to rename their file or leave the upstream rule out.
+
+"Marker present" means the marker comment is the **first line after the frontmatter**,
+not anywhere in the file. A hand-written rule that quotes the marker, e.g. in a code
+block documenting this convention, does not count as generated.
+
+#### `opencode.json`
+
+opencode does not read `.claude/rules/`, so it needs the glob in its `instructions`
+array. Ensure the file contains the literal entry `.claude/rules/*.md`:
+
+- **Only `opencode.jsonc` exists** → don't create a second config next to it. Stop,
+  report it, and tell the user to add `".claude/rules/*.md"` to `instructions` in
+  their `opencode.jsonc` by hand.
+- **Absent** (neither file) → create it (`instructions` expanded, matching `jq`'s own output so a later
+  append produces a minimal diff):
+
+  ```json
+  {
+    "$schema": "https://opencode.ai/config.json",
+    "instructions": [
+      ".claude/rules/*.md"
+    ]
+  }
+  ```
+
+- **Present** → parse it with `jq .` first. **If parsing fails, stop and ask the
+  user** — a hand-maintained `opencode.json` may be JSONC (comments, trailing commas),
+  which `jq` cannot read, and overwriting it would destroy their config. Report it and
+  tell them to add `".claude/rules/*.md"` to `instructions` by hand.
+
+- **Parses** → check for the entry first and **write the file back only when the entry is
+  actually missing**. Never reorder or drop other keys or other `instructions` entries:
+
+  ```bash
+  if jq -e '(.instructions // []) | index(".claude/rules/*.md")' opencode.json >/dev/null; then
+    : # already there — unchanged, do not rewrite the file
+  else
+    jq '.instructions = ((.instructions // []) + [".claude/rules/*.md"])' \
+      opencode.json > opencode.json.tmp && mv opencode.json.tmp opencode.json
+  fi
+  ```
+
+  The guard matters: **a `jq` round-trip reformats the whole file** even when the filter
+  changes nothing (`"instructions": ["x"]` becomes a three-line expanded array, 4-space
+  indent becomes 2, tabs become spaces). Rewriting unconditionally would break the
+  empty-diff-on-re-run guarantee and churn a repo's hand-formatted config.
+
+Record which of **created / updated / unchanged** happened, for the Step 7 report.
+
+Do this once per run, whenever the installed set is non-empty — including when every
+rule was already up to date. Leave `opencode.json` alone when the set is empty: the
+glob still covers any hand-written rules.
+
+#### `SKILL.md` appendix
+
+OpenClaw has no rules mechanism, so append every installed rule body to the `SKILL.md`
+assembled in Step 4, in **name order**, under a single `## Path-scoped rules` heading,
+each body preceded by `### <name> (applies to <globs>)` — globs comma-separated:
+
+```markdown
+## Path-scoped rules
+
+### bash-conventions (applies to **/*.sh)
+
+## Bash Conventions
+…
+```
+
+The body goes in **verbatim**, keeping its own `##` heading — so the appendix nests an
+h2 under the `### <name>` h3, as in the example above. That is intended; do not demote
+the body's headings to tidy it up, or the rule text stops matching its source.
+
+Because Step 4 rebuilds `SKILL.md` from the fetched sources every run, this appendix is
+written fresh each time — a re-run cannot duplicate it. Omit the heading entirely when
+no rules are installed.
+
+#### Stale cleanup
+
+Delete generated files whose rule is no longer in the installed set — a rule removed
+upstream, or one that moved out of `base/` or the chosen stack's folder. Walk
+`.claude/rules/*.md` and `.github/instructions/*.instructions.md`; for each file:
+
+- Marker present (first line after the frontmatter, as defined above) **and** its
+  rule name not in the installed set → delete it.
+- **Marker absent → never touch it.** That is the repo's own hand-written rule
+  (`.claude/rules/local.md` and the like), and it survives every run untouched.
+
+Deleting a rule does not touch `opencode.json`: the glob still covers the rules that
+remain, and hand-written ones.
+
 ### Step 5 — Add the `[Unreleased]` scaffolding if missing
 
 If the target project has no `CHANGELOG.md`, create one with the Keep a Changelog header and an empty `[Unreleased]` section. If it has no `cliff.toml`, suggest running `git cliff --init` separately.
@@ -183,6 +395,14 @@ Legacy .NET Framework 4.8 trees opt out via `<QualityGatesOptOut>true</...>`.
 
 Print a summary of files written, the stack chosen, and the commit SHA of `ai-instructions` that was fetched (from `gh api repos/freaxnx01/ai-instructions/commits/main --jq .sha`). The user will commit the changes themselves — do not commit automatically.
 
+Include a line for the path-scoped rules from Step 4b:
+
+```text
+rules installed: <names>, removed: <names>, opencode.json: created|updated|unchanged
+```
+
+Use `none` for an empty list, so a rules-free stack still reports what happened.
+
 ---
 
 ## Rules
@@ -190,7 +410,10 @@ Print a summary of files written, the stack chosen, and the commit SHA of `ai-in
 - Never fetch and write a stack the user didn't confirm
 - Never write files outside the current working directory
 - Never overwrite `CLAUDE.md` / `copilot-instructions.md` / `SKILL.md` without showing a diff first if they already exist
+- Never delete a `.claude/rules/` or `.github/instructions/` file that lacks the generated marker — it is hand-written
+- Never overwrite an `opencode.json` that `jq` cannot parse — stop and ask
 - If the fetch fails (network, missing stack), stop and report — do not fall back to stale local copies
+- A 404 on `.ai/rules/base` or `.ai/rules/<stack>` is **not** a fetch failure — it means that folder has no rules
 - Do not commit the changes — leave that to the user, **unless** this is an
   explicit bulk run across many repos, where the user has approved
   commit-and-push per repo up front
