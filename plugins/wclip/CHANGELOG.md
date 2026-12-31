@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Outlook HTML: separate sections with real empty paragraphs (`<p style="margin:0">&nbsp;</p>`). The inline margins recommended before were dropped on paste, leaving no blank lines between sections.
+
 ## [0.1.0] — 2026-12-22
 
 ### Added
