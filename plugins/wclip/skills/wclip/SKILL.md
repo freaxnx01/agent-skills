@@ -27,11 +27,13 @@ Put the source file in the session scratchpad (or the OS temp dir), not in the r
 
 ## Outlook HTML that pastes cleanly
 
-Outlook renders pasted HTML with Word's engine, which maps every block to its Normal style
-(0 pt spacing after). So:
+Outlook renders pasted HTML with Word's engine, which does not reliably keep block margins: a
+`margin:0 0 11pt 0` on every `<p>` pasted with no blank lines between the sections. So:
 
-- Give **every** `<p>`, `<ol>` and `<ul>` an inline margin, e.g. `<p style="margin:0 0 11pt 0">`.
-  Plain `<p>` pastes as paragraphs with no blank line between them.
+- Separate sections with a **real empty paragraph**, `<p style="margin:0">&nbsp;</p>`, and give every
+  `<p>`, `<ol>` and `<ul>` `style="margin:0"`, so spacing never doubles where margins are kept.
+  Put one after the greeting, between paragraphs, after each list and before the sign-off, but not
+  between a heading and its list.
 
 - Write non-ASCII characters as **named entities** (`&auml;`, `&ouml;`, `&uuml;`, `&eacute;`,
   `&bdquo;`/`&ldquo;`). Raw UTF-8 can come out mangled.
